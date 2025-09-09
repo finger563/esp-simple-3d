@@ -123,15 +123,18 @@ bool LoadGLB(const string &glbPath, Object &outObject, MaterialInfo *outMat,
       for (cgltf_size i = 0; i < posAcc->count; ++i) {
         float tmp[3] = {0, 0, 0};
         cgltf_accessor_read_float(posAcc, i, tmp, 3);
-        vertices[i] = Vertex(tmp[0] - cx, tmp[1] - cy, tmp[2] - cz, 1.0f);
+        float px = tmp[0] - cx;
+        float py = tmp[1] - cy;
+        float pz = tmp[2] - cz;
+        vertices[i] = Vertex(-px, py, -pz, 1.0f);
       }
       if (norAcc) {
         for (cgltf_size i = 0; i < std::min(norAcc->count, posAcc->count); ++i) {
           float n[3] = {0, 0, 0};
           cgltf_accessor_read_float(norAcc, i, n, 3);
-          vertices[i].nx = n[0];
+          vertices[i].nx = -n[0];
           vertices[i].ny = n[1];
-          vertices[i].nz = n[2];
+          vertices[i].nz = -n[2];
         }
       }
       if (uvAcc) {
