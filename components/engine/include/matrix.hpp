@@ -4,6 +4,22 @@
 
 #include <math.h>
 
+/**
+ *
+ * Structure of a transformation matrix:
+ * ( r=rotation, p=projection, t=translation )
+ * [ x y z w ]  | r r r p | = [ x' y' z' w']
+ *              | r r r p |
+ *              | r r r p |
+ *              | t t t s |
+ *        or
+ * | r r r t | | x | = | x' |
+ * | r r r t | | y |   | y' |
+ * | r r r t | | z |   | z' |
+ * | p p p s | | w |   | w' |
+ *
+ * We use ROW vector notation
+ */
 class Matrix {
 public:
   float data[4][4];

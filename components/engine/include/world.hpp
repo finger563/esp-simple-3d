@@ -15,7 +15,7 @@ private:
 public:
   World() {}
 
-  explicit World(long worldID) { changeWorld(id); }
+  explicit World(long worldID) { changeWorld(worldID); }
 
   World(const World &other) = default;
 

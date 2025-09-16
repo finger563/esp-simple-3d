@@ -65,12 +65,12 @@ void World::boxedIn() {
   floor.GenerateFloor(length, depth);
   ceiling.GenerateCeiling(length, (length * 2) + depth);
 
+  objects.push_back(testobj);
+  objects.push_back(testobj2);
   objects.push_back(wall1);
   objects.push_back(wall2);
   objects.push_back(wall3);
   objects.push_back(wall4);
   objects.push_back(floor);
   objects.push_back(ceiling);
-  objects.push_back(testobj);
-  objects.push_back(testobj2);
 }

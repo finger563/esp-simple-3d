@@ -181,6 +181,8 @@ bool LoadOBJ(const string &objPath, Object &outObject, MaterialInfo *outMat,
                 curTex = texPtr;
                 curTW = tw;
                 curTH = th;
+                // Register texture memory so it can be freed with the object
+                outObject.RegisterOwnedTexture(texPtr);
               }
             }
           } else {

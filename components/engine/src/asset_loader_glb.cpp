@@ -263,8 +263,12 @@ bool LoadGLB(const string &glbPath, Object &outObject, MaterialInfo *outMat,
               ok = fileDecoder(full.string(), decodedTex, texW, texH);
             }
           }
-          if (ok && outMat)
-            outMat->hasTexture = true;
+          if (ok) {
+            if (outMat)
+              outMat->hasTexture = true;
+            // Register the decoded texture so it can be freed with the object
+            outObject.RegisterOwnedTexture(decodedTex);
+          }
         }
       }
 
