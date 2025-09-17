@@ -50,9 +50,15 @@ void Vertex::TransformToPerspective(const Matrix &_m) {
 }
 
 void Vertex::HomogeneousDivide() {
-  float tmp = 1.0f / w;
+  // Guard against division by zero or non-finite w
+  float denom = w;
+  if (!std::isfinite(denom) || std::fabs(denom) < 1e-6f) {
+    // Keep sign for correct side of the plane; clamp magnitude
+    denom = (denom >= 0.0f ? 1.0f : -1.0f) * 1e-6f;
+  }
+  const float inv = 1.0f / denom;
   for (int i = 0; i < NUM_VERTEX_DATA; i++)
-    data[i] = data[i] * tmp;
+    data[i] = data[i] * inv;
 }
 
 Vertex Vertex::operator-(const Vertex &rhs) const {

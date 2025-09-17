@@ -12,6 +12,7 @@ using hal = espp::EspBox;
 #include "camera.hpp"
 #include "main.hpp"
 #include "object.hpp"
+#include "rasterization.hpp"
 #include "world.hpp"
 
 #include "asset_loader.hpp"
@@ -41,8 +42,8 @@ static float FPS = 0;
 static auto start = esp_timer_get_time();
 
 // object index
-static int object_index = 0;
-static std::vector<Object> modelObjs;
+static int object_index = -1;                         // start with no model selected
+static std::vector<std::filesystem::path> modelPaths; // paths to available models
 static std::mutex object_mutex;
 
 // video
@@ -271,39 +272,127 @@ extern "C" void app_main(void) {
       frame_count = 0;
       start = esp_timer_get_time();
 
-      // increment the object index and update the render list
+      // increment the object index and load the selected model on demand
       std::lock_guard<std::mutex> lock(object_mutex);
-      object_index++;
-      if (object_index >= modelObjs.size()) {
-        object_index = 0; // wrap around
+      if (modelPaths.empty()) {
+        logger.warn("No models in models directory; using default world");
+        player->Level(1);
+        objectlist = player->Level().GetObjectList();
+        return;
       }
-      // clear the render list
+      object_index = (object_index + 1) % (int)modelPaths.size();
+
+      // clear render list and free any textures from previous model by clearing objects vector
       objectlist.clear();
-      // add the selected object to the render list
-      if (object_index < modelObjs.size()) {
-        objectlist.emplace_back(modelObjs[object_index]);
+
+      // Decode textures helper lambdas (shared with initial loading section)
+      asset::TextureDecodeFn fileDecoder = [&](const std::string &path, uint16_t *&outPtr, int &w,
+                                               int &h) -> bool {
+        logger.info("Decoding texture from file {}", path);
+        std::error_code ec;
+        if (!stdfs::exists(path, ec)) {
+          logger.error("Texture file {} does not exist", path);
+          return false;
+        }
+        std::string ext = stdfs::path(path).extension();
+        std::transform(ext.begin(), ext.end(), ext.begin(), ::tolower);
+        if (ext != ".png" && ext != ".jpg" && ext != ".jpeg") {
+          logger.error("Unsupported image format: {}", ext);
+          return false;
+        }
+        if (ext == ".png") {
+          if (!png_decoder.decode(path.c_str()))
+            return false;
+          w = png_decoder.get_width();
+          h = png_decoder.get_height();
+          outPtr = (uint16_t *)heap_caps_malloc(w * h * sizeof(uint16_t),
+                                                MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+          if (!outPtr)
+            return false;
+          std::memcpy(outPtr, png_decoder.get_decoded_data(), w * h * sizeof(uint16_t));
+          return true;
+        }
+        if (ext == ".jpg" || ext == ".jpeg") {
+          if (!decoder.decode(path.c_str()))
+            return false;
+          w = decoder.get_width();
+          h = decoder.get_height();
+          outPtr = (uint16_t *)heap_caps_malloc(w * h * sizeof(uint16_t),
+                                                MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+          if (!outPtr)
+            return false;
+          std::memcpy(outPtr, decoder.get_decoded_data(), w * h * sizeof(uint16_t));
+          return true;
+        }
+        return false;
+      };
+      asset::TextureDecodeBytesFn bytesDecoder = [&](const uint8_t *bytes, size_t len,
+                                                     const std::string &mime, uint16_t *&outPtr,
+                                                     int &w, int &h) -> bool {
+        logger.info("Decoding texture by bytes of len {} with mimetype {}", len, mime);
+        if (mime != "image/png" && mime != "image/jpeg") {
+          logger.error("Unsupported image format: {}", mime);
+          return false;
+        }
+        if (mime == "image/png") {
+          if (!png_decoder.decode_memory(bytes, len))
+            return false;
+          w = png_decoder.get_width();
+          h = png_decoder.get_height();
+          outPtr = (uint16_t *)heap_caps_malloc(w * h * sizeof(uint16_t),
+                                                MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+          if (!outPtr)
+            return false;
+          std::memcpy(outPtr, png_decoder.get_decoded_data(), w * h * sizeof(uint16_t));
+        }
+        if (mime == "image/jpeg") {
+          if (!decoder.decode_memory(bytes, len))
+            return false;
+          w = decoder.get_width();
+          h = decoder.get_height();
+          outPtr = (uint16_t *)heap_caps_malloc(w * h * sizeof(uint16_t),
+                                                MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+          if (!outPtr)
+            return false;
+          std::memcpy(outPtr, decoder.get_decoded_data(), w * h * sizeof(uint16_t));
+        }
+        return true;
+      };
+
+      const auto &modelPath = modelPaths[object_index];
+      logger.info("Loading model on demand: {}", modelPath.string());
+      Object model;
+      bool loaded = false;
+      MaterialInfo mi;
+      auto ext = modelPath.extension().string();
+      if (ext == ".glb") {
+        loaded = asset::LoadGLB(modelPath.string(), model, &mi, fileDecoder, bytesDecoder);
+      } else if (ext == ".obj") {
+        loaded = asset::LoadOBJ(modelPath.string(), model, &mi, fileDecoder);
+      }
+      if (loaded) {
+        objectlist.emplace_back(std::move(model));
 
         bounds = get_bounds();
-        // set the size of the axes to be slightly larger than the bounds of the object
         float axis_size = 0.0f;
         if (bounds.is_set()) {
           axis_size = std::max(bounds.maxx - bounds.minx,
                                std::max(bounds.maxy - bounds.miny, bounds.maxz - bounds.minz)) *
                       0.5f;
         } else {
-          axis_size = 1.0f; // default size if bounds are not set
+          axis_size = 1.0f;
         }
-
-        // Add world axes helper for visualization at origin
         Object axes;
-        axes.GenerateAxes(axis_size * 1.5f, axis_size * 0.05f); // axes with size and thickness
-
-        objectlist.emplace_back(axes); // add axes for reference
+        axes.GenerateAxes(axis_size * 1.5f, axis_size * 0.05f);
+        objectlist.emplace_back(axes);
         logger.info("Selected object: {}", object_index);
       } else {
-        logger.warn("No object selected, using default world");
-        player->Level(1); // load default level if no model found
+        logger.warn("Failed to load model {}", modelPath.string());
+        player->Level(1);
         objectlist = player->Level().GetObjectList();
+        Object axes;
+        axes.GenerateAxes(1.5f, 0.05f);
+        objectlist.emplace_back(axes);
       }
     }
   };
@@ -320,167 +409,35 @@ extern "C" void app_main(void) {
 
   // make the player
   player = std::make_unique<Player>(PlayerInfo("Player1", 1));
-  // Try to load a model from /models. If present, replace world with that object.
+  // Enumerate available models in /models, but do not load them yet.
   {
-    asset::TextureDecodeFn fileDecoder = [&](const std::string &path, uint16_t *&outPtr, int &w,
-                                             int &h) -> bool {
-      logger.info("Decoding texture from file {}", path);
-      // get the file extension
-      std::error_code ec;
-      if (!stdfs::exists(path, ec)) {
-        logger.error("Texture file {} does not exist", path);
-        return false;
-      }
-      std::string ext = stdfs::path(path).extension();
-      std::transform(ext.begin(), ext.end(), ext.begin(), ::tolower);
-      if (ext != ".png" && ext != ".jpg" && ext != ".jpeg") {
-        logger.error("Unsupported image format: {}", ext);
-        return false;
-      }
-      // Try PNG first, then JPEG
-      if (ext == ".png") {
-        if (!png_decoder.decode(path.c_str()))
-          return false;
-        w = png_decoder.get_width();
-        h = png_decoder.get_height();
-        logger.info("Decoded PNG texture {}x{}", w, h);
-        outPtr = (uint16_t *)heap_caps_malloc(w * h * sizeof(uint16_t),
-                                              MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
-        if (!outPtr)
-          return false;
-        std::memcpy(outPtr, png_decoder.get_decoded_data(), w * h * sizeof(uint16_t));
-        return true;
-      }
-      if (ext == ".jpg" || ext == ".jpeg") {
-        if (!decoder.decode(path.c_str()))
-          return false;
-        w = decoder.get_width();
-        h = decoder.get_height();
-        logger.info("Decoded JPEG texture {}x{}", w, h);
-        outPtr = (uint16_t *)heap_caps_malloc(w * h * sizeof(uint16_t),
-                                              MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
-        if (!outPtr)
-          return false;
-        std::memcpy(outPtr, decoder.get_decoded_data(), w * h * sizeof(uint16_t));
-        return true;
-      }
-      return false;
-    };
-    asset::TextureDecodeBytesFn bytesDecoder = [&](const uint8_t *bytes, size_t len,
-                                                   const std::string &mime, uint16_t *&outPtr,
-                                                   int &w, int &h) -> bool {
-      logger.info("Decoding texture by bytes of len {} with mimetype {}", len, mime);
-      if (mime != "image/png" && mime != "image/jpeg") {
-        logger.error("Unsupported image format: {}", mime);
-        return false;
-      }
-      // handle png (using libpng)
-      if (mime == "image/png") {
-        if (!png_decoder.decode_memory(bytes, len))
-          return false;
-        w = png_decoder.get_width();
-        h = png_decoder.get_height();
-        logger.info("Decoded PNG texture {}x{}", w, h);
-        outPtr = (uint16_t *)heap_caps_malloc(w * h * sizeof(uint16_t),
-                                              MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
-        if (!outPtr)
-          return false;
-        std::memcpy(outPtr, png_decoder.get_decoded_data(), w * h * sizeof(uint16_t));
-      }
-      // handle jpeg
-      if (mime == "image/jpeg") {
-        if (!decoder.decode_memory(bytes, len))
-          return false;
-        w = decoder.get_width();
-        h = decoder.get_height();
-        logger.info("Decoded JPEG {}x{} texture", w, h);
-        outPtr = (uint16_t *)heap_caps_malloc(w * h * sizeof(uint16_t),
-                                              MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
-        if (!outPtr)
-          return false;
-        std::memcpy(outPtr, decoder.get_decoded_data(), w * h * sizeof(uint16_t));
-      }
-      return true;
-    };
-    bool loaded = false;
-
-    for (auto &entry : std::filesystem::directory_iterator(models_dir, ec)) {
-      auto path = entry.path();
+    std::error_code ec2;
+    for (auto &entry : std::filesystem::directory_iterator(models_dir, ec2)) {
       if (!entry.is_regular_file())
         continue;
-      auto ext = path.extension().string();
-      if (ext == ".glb") {
-        logger.info("Trying to load GLB file {}", path.string());
-        MaterialInfo mi;
-        modelObjs.push_back(Object());
-        loaded = asset::LoadGLB(path.string(), modelObjs[modelObjs.size() - 1], &mi, fileDecoder,
-                                bytesDecoder);
-        if (loaded) {
-          logger.info("Successfully loaded GLB model from {}", path.string());
-        } else {
-          logger.warn("Failed to load.");
-        }
-      }
-      if (ext == ".obj") {
-        logger.info("Trying to load OBJ file {}", path.string());
-        MaterialInfo mi;
-        modelObjs.push_back(Object());
-        loaded = asset::LoadOBJ(path.string(), modelObjs[modelObjs.size() - 1], &mi, fileDecoder);
-        if (loaded) {
-          logger.info("Successfully loaded OBJ model from {}", path.string());
-        } else {
-          logger.warn("Failed to load.");
-        }
+      auto p = entry.path();
+      auto ext = p.extension().string();
+      if (ext == ".glb" || ext == ".obj") {
+        modelPaths.push_back(p);
+        logger.info("Found model: {}", p.string());
       }
     }
-    if (loaded) {
-      logger.info("Loaded model from {}", models_dir.string());
-      // Replace world with this single object
-      objectlist.clear();
-      objectlist.emplace_back(modelObjs[object_index]);
-
-      // reset the FPS counter
-      frame_count = 0;
-      start = esp_timer_get_time();
-
-      bounds = get_bounds();
-      // set the size of the axes to be slightly larger than the bounds of the object
-      float axis_size = 0.0f;
-      if (bounds.is_set()) {
-        axis_size = std::max(bounds.maxx - bounds.minx,
-                             std::max(bounds.maxy - bounds.miny, bounds.maxz - bounds.minz)) *
-                    0.5f;
-      } else {
-        axis_size = 1.0f; // default size if bounds are not set
-      }
-
-      // Add world axes helper for visualization at origin
-      Object axes;
-      axes.GenerateAxes(axis_size * 1.5f, axis_size * 0.05f); // axes with size and thickness
-
-      objectlist.emplace_back(axes); // add axes for reference
-
+    if (modelPaths.empty()) {
+      logger.warn("No models found in {}, loading default world", models_dir.string());
     } else {
-      player->Level(1); // load default level if no model found
-      objectlist = player->Level().GetObjectList();
+      logger.info("{} models available. Press button to cycle and load.", modelPaths.size());
     }
   }
 
+  // Load default world for initial view
+  player->Level(1);
+  objectlist = player->Level().GetObjectList();
+  Object axes;
+  axes.GenerateAxes(5.0f, 0.1f);
+  objectlist.emplace_back(axes);
+  bounds = get_bounds();
+
   // now initialize the engine
-
-  // Structure of a transformation matrix:
-  // ( r=rotation, p=projection, t=translation )
-  // [ x y z w ]  | r r r p | = [ x' y' z' w']
-  //              | r r r p |
-  //              | r r r p |
-  //              | t t t s |
-  //        or
-  // | r r r t | | x | = | x' |
-  // | r r r t | | y |   | y' |
-  // | r r r t | | z |   | z' |
-  // | p p p s | | w |   | w' |
-
-  // We use ROW vector notation
 
   // Build perspective projection from FoV, aspect, near, far for row-vector convention
   float fovY = 90.0f * (float)M_PI / 180.0f; // radians
@@ -542,10 +499,10 @@ extern "C" void app_main(void) {
          float t = (now - rotation_start) / 1'000'000.0f;
          float ang = t * 0.5f;
          float radius = std::max(extentX, extentZ);
-         float orbitRadius = radius * 1.5f; // Not too close, or it will be slower
+         float orbitRadius = radius * 1.0f; // Not too close, or it will be slower
          float camX = target.x + std::cos(ang) * orbitRadius;
          float camZ = target.z + std::sin(ang) * orbitRadius;
-         float camY = target.y + std::max(extentY * 0.8f, 1.0f);
+         float camY = target.y + std::max(extentY * 0.75f, 0.5f);
          Camera &eye = player->Eye();
          auto eyePos = Point3D(camX, camY, camZ);
          // Look from orbit position to the target center using explicit LookAt
@@ -553,8 +510,8 @@ extern "C" void app_main(void) {
 
          // we want to have the first object in the world move back and forth
          // along the world x-axis, so apply the transform
-         auto new_pos =
-             Point3D(std::sin(t * 0.5f) * std::max(bounds.maxx, std::abs(bounds.minx)), 0.0f, 0.0f);
+         auto new_pos = Point3D(
+             std::sin(t * 0.5f) * std::max(bounds.maxx, std::abs(bounds.minx)) * 2.0f, 0.0f, 0.0f);
          objectlist[0].SetPosition(new_pos);
 
          render();
