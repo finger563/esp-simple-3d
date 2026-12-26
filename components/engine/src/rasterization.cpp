@@ -21,16 +21,7 @@ void RasterizeTriangle(const Vertex &a, const Vertex &b, const Vertex &c, Render
   }
   if (rt == FLAT) {
     p.SetColor(cr, cg, cb);
-  } else if (rt == COLORED) {
-    // Set per-vertex colors from passed mesh color if vertices lack color (quick heuristic)
-    for (int i = 0; i < p.numVertices; ++i) {
-      if (p.v[i].r == 0.0f && p.v[i].g == 0.0f && p.v[i].b == 0.0f) {
-        p.v[i].r = cr;
-        p.v[i].g = cg;
-        p.v[i].b = cb;
-      }
-    }
-  }
+  } // (a COLORED one has the colors of its vertices)
 
   p.SetupRasterization();
   p.RasterizeFull();
