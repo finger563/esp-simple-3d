@@ -9,6 +9,7 @@
 
 class Object {
 public:
+  ~Object();
   struct DrawView {
     size_t baseVertex{0};
     size_t baseIndex{0};
@@ -21,6 +22,10 @@ public:
   };
   // Constructor
   Object();
+  Object(const Object &other);                // copy: does NOT copy texture ownership
+  Object &operator=(const Object &other);     // copy assign: does NOT copy ownership
+  Object(Object &&other) noexcept;            // move: transfers ownership
+  Object &operator=(Object &&other) noexcept; // move assign: transfers ownership
 
   // Alternate Constructor
   Object(const unsigned short *texture, const int texWid, const int texHgt,
@@ -29,6 +34,7 @@ public:
 
   // Generates cube with with sidelength = size*2
   void GenerateCube(float size = 5);
+  void GenerateCube(float size, const Vector3D &color);
 
   // Generates tetrahedron
   void GenerateTetra(float size = 5);
@@ -48,6 +54,11 @@ public:
 
   // Utility: generate axis lines (X=red, Y=green, Z=blue) centered at origin
   void GenerateAxes(float length = 10.0f, float thickness = 0.02f);
+
+  // Generate a rectangular prism centered at origin with half-size per axis, then
+  // apply a transform (rotation/translation) before adding to master. Does not
+  // clear existing geometry. The prism is TEXTURED using the object's texture.
+  void GenerateRectangularPrism(const Vector3D &halfSize, const Matrix &transform);
 
   // Generate a rectangular prism centered at origin with half-size per axis, then
   // apply a transform (rotation/translation) before adding to master. The prism
@@ -106,6 +117,15 @@ public:
                RenderType rt, const unsigned short *texPtr, int texW, int texH, float cr = 1.0f,
                float cg = 1.0f, float cb = 1.0f);
 
+  // Register a texture pointer allocated for this object so it can be freed
+  // when the object is destroyed or explicitly released. The pointer must have
+  // been allocated using heap_caps_malloc; it will be freed using
+  // heap_caps_free.
+  void RegisterOwnedTexture(unsigned short *texPtr);
+
+  // Explicitly free all registered owned textures. Safe to call multiple times.
+  void ReleaseOwnedTextures();
+
   void projectileInit(const Vector3D &head, const Vector3D &pos = Vector3D(0, 0, 0));
 
   bool CollidesWith(const Object &b) const;
@@ -130,4 +150,8 @@ private:
   const unsigned short *tex;
   int texWidth;
   int texHeight;
+
+  // Texture ownership: list of texture buffers owned by this object that must
+  // be freed (heap_caps_free) when no longer needed.
+  std::vector<unsigned short *> ownedTextures;
 };

@@ -132,6 +132,11 @@ bool LoadOBJ(const string &objPath, Object &outObject, MaterialInfo *outMat,
 
   auto flush_mesh = [&]() {
     if (!vertices.empty() && !indices.empty()) {
+      // The renderer takes the color from the vertices, so give them the material's (Kd).
+      if (curRT == COLORED) {
+        for (auto &v : vertices)
+          v.SetColor(curR, curG, curB);
+      }
       outObject.AddMesh(vertices, indices, curRT, curTex, curTW, curTH, curR, curG, curB);
       vertices.clear();
       indices.clear();
@@ -181,6 +186,8 @@ bool LoadOBJ(const string &objPath, Object &outObject, MaterialInfo *outMat,
                 curTex = texPtr;
                 curTW = tw;
                 curTH = th;
+                // Register texture memory so it can be freed with the object
+                outObject.RegisterOwnedTexture(texPtr);
               }
             }
           } else {

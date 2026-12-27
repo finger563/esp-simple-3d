@@ -64,3 +64,44 @@ inline static float magnitude_squared(const Vector3D &v) { return v.MagnitudeSqu
 inline static float magnitude(const Vector3D &v) { return v.Magnitude(); }
 
 inline static Vector3D normalize(const Vector3D &v) { return v.Normalize(); }
+
+class Point2D {
+public:
+  float x, y, w; // 2D coords of point
+  Point2D() {
+    x = y = 0;
+    w = 1;
+  }
+  Point2D(const Point2D &rhs) = default;
+  Point2D(const float _x, const float _y) {
+    x = _x;
+    y = _y;
+    w = 1;
+  }
+  Point2D(const float _x, const float _y, const float _w) {
+    x = _x;
+    y = _y;
+    w = _w;
+  }
+  ~Point2D() {}
+
+  void Print() {}
+
+  Point2D operator-() const { return Point2D(-x, -y, w); }
+
+  Point2D &operator=(const Point2D &rhs) = default;
+
+  Point2D operator*(const float rhs) const;
+
+  Point2D operator/(const float rhs) const;
+
+  float operator*(const Point2D &rhs) const;
+
+  Point2D operator+(const Point2D &rhs) const;
+
+  Point2D operator-(const Point2D &rhs) const;
+};
+
+typedef Point2D Vector2D;
+
+inline static float magnitude(const Vector2D &rhs) { return sqrtf(rhs.x * rhs.x + rhs.y * rhs.y); }

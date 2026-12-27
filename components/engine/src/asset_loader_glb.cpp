@@ -5,6 +5,7 @@
 
 #include "format.hpp"
 #include <algorithm>
+#include <cmath>
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
@@ -30,6 +31,12 @@ namespace asset {
 static inline string dir_of(const string &path) {
   fs::path p(path);
   return p.parent_path().string();
+}
+
+// glTF gives colors as linear light, displays take them as sRGB.
+static float linear_to_srgb(float c) {
+  c = std::clamp(c, 0.0f, 1.0f);
+  return c <= 0.0031308f ? 12.92f * c : 1.055f * std::pow(c, 1.0f / 2.4f) - 0.055f;
 }
 
 bool LoadGLB(const string &glbPath, Object &outObject, MaterialInfo *outMat,
@@ -98,6 +105,7 @@ bool LoadGLB(const string &glbPath, Object &outObject, MaterialInfo *outMat,
       const cgltf_accessor *posAcc = nullptr;
       const cgltf_accessor *norAcc = nullptr;
       const cgltf_accessor *uvAcc = nullptr;
+      const cgltf_accessor *colorAcc = nullptr;
       for (cgltf_size i = 0; i < prim.attributes_count; ++i) {
         const cgltf_attribute &attr = prim.attributes[i];
         switch (attr.type) {
@@ -111,6 +119,10 @@ bool LoadGLB(const string &glbPath, Object &outObject, MaterialInfo *outMat,
           if (attr.index == 0)
             uvAcc = attr.data;
           break;
+        case cgltf_attribute_type_color:
+          if (attr.index == 0)
+            colorAcc = attr.data;
+          break;
         default:
           break;
         }
@@ -123,15 +135,18 @@ bool LoadGLB(const string &glbPath, Object &outObject, MaterialInfo *outMat,
       for (cgltf_size i = 0; i < posAcc->count; ++i) {
         float tmp[3] = {0, 0, 0};
         cgltf_accessor_read_float(posAcc, i, tmp, 3);
-        vertices[i] = Vertex(tmp[0] - cx, tmp[1] - cy, tmp[2] - cz, 1.0f);
+        float px = tmp[0] - cx;
+        float py = tmp[1] - cy;
+        float pz = tmp[2] - cz;
+        vertices[i] = Vertex(-px, py, -pz, 1.0f);
       }
       if (norAcc) {
         for (cgltf_size i = 0; i < std::min(norAcc->count, posAcc->count); ++i) {
           float n[3] = {0, 0, 0};
           cgltf_accessor_read_float(norAcc, i, n, 3);
-          vertices[i].nx = n[0];
+          vertices[i].nx = -n[0];
           vertices[i].ny = n[1];
-          vertices[i].nz = n[2];
+          vertices[i].nz = -n[2];
         }
       }
       if (uvAcc) {
@@ -260,14 +275,31 @@ bool LoadGLB(const string &glbPath, Object &outObject, MaterialInfo *outMat,
               ok = fileDecoder(full.string(), decodedTex, texW, texH);
             }
           }
-          if (ok && outMat)
-            outMat->hasTexture = true;
+          if (ok) {
+            if (outMat)
+              outMat->hasTexture = true;
+            // Register the decoded texture so it can be freed with the object
+            outObject.RegisterOwnedTexture(decodedTex);
+          }
         }
       }
 
       const bool haveTexture = decodedTex && texW > 0 && texH > 0;
+      if (!haveTexture) {
+        // The renderer takes the color from the vertices, so give them the material's (times
+        // their own, if they have any). Otherwise they stay white.
+        for (size_t i = 0; i < vertices.size(); ++i) {
+          float c[4] = {1, 1, 1, 1};
+          if (colorAcc && i < colorAcc->count)
+            cgltf_accessor_read_float(colorAcc, i, c, 4);
+          vertices[i].SetColor(linear_to_srgb(baseColor[0] * c[0]),
+                               linear_to_srgb(baseColor[1] * c[1]),
+                               linear_to_srgb(baseColor[2] * c[2]));
+        }
+      }
       outObject.AddMesh(vertices, triIndices, haveTexture ? TEXTURED : COLORED, decodedTex, texW,
-                        texH, baseColor[0], baseColor[1], baseColor[2]);
+                        texH, linear_to_srgb(baseColor[0]), linear_to_srgb(baseColor[1]),
+                        linear_to_srgb(baseColor[2]));
       total_vertices += vertices.size();
       total_tris += triIndices.size() / 3;
       fmt::print("[GLB]  emitted mesh prim={} verts={} tris={} textured={}\n", (int)primIndex,
