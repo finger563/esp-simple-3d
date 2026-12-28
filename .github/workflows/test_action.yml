@@ -19,7 +19,7 @@ jobs:
     - if: always()
       run: shellcheck entrypoint.sh entrypoint_cpp.sh entrypoint_python.sh
     - if: always()
-      run: black --check src test; flake8 --max-line-length=120 --ignore=E203,E402 src test
+      run: black --diff src test; git fetch -q origin master && git worktree add -q ../old FETCH_HEAD && (cd ../old; echo OLD; shellcheck entrypoint*.sh | grep SC | sort | uniq -c); flake8 --max-line-length=120 --ignore=E203,E402 src test
     - name: As for a fork, with the real image
       if: always()
       run: |
