@@ -5,7 +5,7 @@ ESP32-S3-BOX-3. The chip has no GPU, and the app has no frame buffer: two CPU
 cores draw every pixel while the display is being filled.
 
 <p align="center">
-  <img src="docs/tour.webp" width="404" alt="An ESP32-S3-BOX that shows a room with crates, a bedroom from a game, a soldier, a game console, a mask, a yellow creature and a colorful letter N, each turning" />
+  <img src="docs/tour.webp" width="404" alt="An ESP32-S3-BOX that shows a room with crates, a snowy heliport, a bedroom from a game, a soldier, a game console, a mask, a yellow creature and a colorful letter N, each turning" />
 </p>
 
 Press the boot button for the next model, or put your own `.glb` into
@@ -16,7 +16,9 @@ Press the boot button for the next model, or put your own `.glb` into
 
 - [ESP Simple 3D](#esp-simple-3d)
   - [The models](#the-models)
-  - [Build and flash](#build-and-flash)
+  - [Try it](#try-it)
+    - [Without building it](#without-building-it)
+    - [Build and flash](#build-and-flash)
   - [Show your own model](#show-your-own-model)
   - [How a picture is made](#how-a-picture-is-made)
   - [How fast it is](#how-fast-it-is)
@@ -29,17 +31,27 @@ Press the boot button for the next model, or put your own `.glb` into
 
 ## The models
 
-It begins in a room with two crates. After that come these twelve, which take
-less than half a megabyte of flash together:
+It begins in a room with two crates. After that come thirteen models, from a mask
+of 70 triangles to a whole level of 1,265 with 64 textures. Together they take
+less than 2 MB of flash:
 
 <p align="center">
-  <img src="docs/models.webp" width="824" alt="The twelve models of this repository, all turning once round" />
+  <img src="docs/models.webp" width="824" alt="The room and the thirteen models of this repository, all turning once round" />
 </p>
 
 <sub>The clips on this page are made on a computer by the app's own code, at the
-speed of the BOX. The outline of the BOX is drawn round them.</sub>
+speed of the BOX. The outline of the BOX is drawn round them, and the 4 seconds
+that it takes to load the level are cut short.</sub>
 
-## Build and flash
+## Try it
+
+### Without building it
+
+Each [release](https://github.com/finger563/esp-simple-3d/releases) has a program
+for Windows, macOS and Linux that flashes the BOX, with the models. Plug it in and
+run the one for your computer.
+
+### Build and flash
 
 You need ESP-IDF v6.1 or newer, and the submodule:
 
@@ -120,7 +132,7 @@ Pictures a second, measured on an ESP32-S3-BOX:
 | `pikachu_pokemon_snap.glb` | 352 | 31 | 8 |
 | `snake.glb` | 628 | 31 | 5 |
 | `fire_red_bedroom.glb` | 972 | 28 | 5 |
-| A game level with 64 textures (not in here) | 1,265 | 28 | 5 |
+| `mgs1_heliport.glb` | 1,265 | 28 | 5 |
 
 More than about 32 is not possible, because the display's bus needs 31 ms for a
 whole picture. The first engine is the one that this project
