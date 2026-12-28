@@ -1,0 +1,46 @@
+name: Test of the action
+on: [pull_request]
+permissions:
+  contents: read
+  pull-requests: write
+jobs:
+  scripts:
+    runs-on: ubuntu-24.04
+    steps:
+    - uses: actions/checkout@v4
+      with:
+        repository: esp-cpp/StaticAnalysis
+        ref: fix/file-names
+        persist-credentials: false
+    - uses: actions/setup-python@v5
+      with:
+        python-version: 3.13.0
+    - run: pip install pytest PyGithub black==25.1.0 flake8 && pytest -v
+    - if: always()
+      run: shellcheck entrypoint.sh entrypoint_cpp.sh entrypoint_python.sh
+    - if: always()
+      run: black --check src test; flake8 --max-line-length=120 --ignore=E203,E402 src test
+    - name: As for a fork, with the real image
+      if: always()
+      run: |
+        docker build -q -t sa .
+        mkdir ws
+        docker run --rm -v "$PWD/ws:/github/workspace" -w /github/workspace -e GITHUB_WORKSPACE=/github/workspace \
+          -e GITHUB_EVENT_NAME=pull_request_target -e INPUT_REPO=somebody/else -e INPUT_PR_REPO=${{ github.repository }} \
+          -e INPUT_PR_HEAD=test/action -e INPUT_PR_NUM=1 -e INPUT_LANGUAGE=C++ -e INPUT_USE_CMAKE=false -e INPUT_FORCE_CONSOLE_PRINT=true \
+          -e 'INPUT_CPPCHECK_ARGS=--check-level=exhaustive --force --enable=all --inline-suppr --inconclusive --platform=mips32 --std=c++17 --suppressions-list=$GITHUB_WORKSPACE/suppressions.txt' sa || echo "exit code $?"
+        find ws -name '*HOME*' -o -name 'EVIDENCE*'
+        echo "--- and with CMake"
+        docker run --rm -v "$PWD/ws2:/github/workspace" -w /github/workspace -e GITHUB_WORKSPACE=/github/workspace \
+          -e GITHUB_EVENT_NAME=pull_request_target -e INPUT_REPO=somebody/else -e INPUT_PR_REPO=${{ github.repository }} \
+          -e INPUT_PR_HEAD=test/action -e INPUT_LANGUAGE=C++ -e INPUT_USE_CMAKE=true sa || echo "exit code $?"
+  comment:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v4
+      with:
+        persist-credentials: false
+    - uses: esp-cpp/StaticAnalysis@fix/file-names
+      with:
+        use_cmake: false
+        cppcheck_args: --check-level=exhaustive --force --enable=all --inline-suppr --inconclusive --platform=mips32 --std=c++17 --suppressions-list=$GITHUB_WORKSPACE/suppressions.txt
