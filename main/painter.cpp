@@ -20,9 +20,9 @@ Painter::Painter() {
   const render3d::Renderer::Config config{.width = espp::EspBox::lcd_width(),
                                           .height = espp::EspBox::lcd_height(),
                                           .strip_height = kStripHeight,
-                                          .max_vertices = 2600,
+                                          .max_vertices = 3000,
                                           .max_triangles = 1800,
-                                          .max_meshes = 64,
+                                          .max_meshes = 80,
                                           .swap_bytes = true};
   const size_t needed = render3d::Renderer::memory_needed(config);
   memory_ =
