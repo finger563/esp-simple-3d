@@ -1,8 +1,19 @@
 # ESP Simple 3D
 
-This is a project which uses a port of the textured 3d rasterization engine from
+This project shows 3D models on an ESP32-S3-BOX or ESP32-S3-BOX-3, at about 30
+frames per second. It draws them with these components of
+[espp](https://github.com/esp-cpp/espp):
+
+- [render3d](https://esp-cpp.github.io/espp/display/render3d.html) is the
+  renderer. It has no frame buffer: both cores make strips of the picture in
+  internal memory, and send them to the display.
+- [gltf](https://esp-cpp.github.io/espp/display/gltf.html) loads the models, and
+  [png](https://esp-cpp.github.io/espp/display/png.html) the pictures in them.
+
+It began with a port of the textured 3d rasterization engine from
 [finger563/cs283-project](https://github.com/finger563/cs283project) that I
-wrote a long time ago while in undergrad / early grad school. 
+wrote a long time ago while in undergrad / early grad school. That engine is in
+this repository's history, up to commit `9bc7c2f`.
 
 <img width="715" height="949" alt="image" src="https://github.com/user-attachments/assets/20464188-e295-4f61-bd72-6d075cb99742" />
 
@@ -10,6 +21,7 @@ wrote a long time ago while in undergrad / early grad school.
 **Table of Contents**
 
 - [ESP Simple 3D](#esp-simple-3d)
+  - [Models](#models)
   - [Build and Flash](#build-and-flash)
   - [Output](#output)
   - [Example output of the rendered 3D scene:](#example-output-of-the-rendered-3d-scene)
@@ -20,13 +32,34 @@ wrote a long time ago while in undergrad / early grad school.
 
 https://github.com/user-attachments/assets/e9ab1b37-0bc5-4236-88be-c9c24fec27ad
 
+## Models
+
+It begins with a room with two crates. Press the boot button to load the first
+model, and again for the next one.
+
+The models are the files in [./fs/models](./fs/models): `.glb`, `.gltf` or
+`.obj`. Put others there to see them. PNG and JPEG textures work, animations and
+skins do not. You can see beforehand what is left of a model on such a display
+with the [Scene Lab](https://esp-cpp.github.io/espp/apps/scene_lab.html), in the
+browser.
+
 ## Build and Flash
 
-Build the project and flash it to the board, then run monitor tool to view serial output:
+You need ESP-IDF v6.1 or newer, and the submodule:
 
 ```
-idf.py -p PORT flash monitor
+git submodule update --init
 ```
+
+Build the project, and flash it with its models to the board. Then run the
+monitor tool to view serial output:
+
+```
+idf.py -p PORT flash littlefs-flash monitor
+```
+
+After that `idf.py -p PORT flash` is enough, until you change something in
+`./fs`.
 
 (Replace PORT with the name of the serial port to use.)
 
