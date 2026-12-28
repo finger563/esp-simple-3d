@@ -8,4 +8,3 @@ cstyleCast
 
 // Specific suppressions of the form:
 //   [error id]:[filename]:[line]
-*:components/engine/include/cgltf.h

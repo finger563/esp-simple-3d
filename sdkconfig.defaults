@@ -9,6 +9,16 @@ CONFIG_ESP_TASK_WDT_EN=n
 # needed for 120MHz PSRAM
 CONFIG_IDF_EXPERIMENTAL_FEATURES=y
 
+# needed for 120MHz flash
+CONFIG_SPI_FLASH_UNDER_HIGH_FREQ=y
+CONFIG_SPI_FLASH_HPM_ENA=y
+# the bootloader is not DC-aware (BOOTLOADER_FLASH_DC_AWARE), so HPM-DC was
+# never active; say so explicitly (IDF 6 makes the #warning an error)
+CONFIG_SPI_FLASH_HPM_DC_DISABLE=y
+
+# set compiler optimization level to -O2 (compile for performance)
+CONFIG_COMPILER_OPTIMIZATION_PERF=y
+
 # ESP32-specific
 #
 CONFIG_ESP_DEFAULT_CPU_FREQ_MHZ_240=y
